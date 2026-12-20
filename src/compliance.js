@@ -1,9 +1,9 @@
-# Core compliance logic shared by the trigger (src/index.js) and the
-# issue-panel resolver (src/frontend/resolver.js).
-#
-# This is a deterministic baseline. In the full build, swap the comparison
-# for the `rovo:agent` runtime using src/agent-prompt.txt as the prompt.
-# The agent prompt defines the same output contract used here.
+// Core compliance logic shared by the trigger (src/index.js) and the
+// issue-panel resolver (src/frontend/resolver.js).
+//
+// This is a deterministic baseline. In the full build, swap the comparison
+// for the `rovo:agent` runtime using src/agent-prompt.txt as the prompt.
+// The agent prompt defines the same output contract used here.
 
 const STOPWORDS = new Set([
   "the", "and", "for", "with", "that", "this", "from", "your", "are", "was",
