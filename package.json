@@ -1,0 +1,22 @@
+{
+  "name": "rovoguard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RovoGuard: Forge Rovo agent that checks Jira tickets against Confluence policies",
+  "main": "src/index.js",
+  "type": "module",
+  "dependencies": {
+    "@forge/api": "^8.0.0",
+    "@forge/bridge": "^8.0.0",
+    "@forge/react": "^1.0.0",
+    "react": "^18.0.0",
+    "react-dom": "^18.0.0"
+  },
+  "devDependencies": {
+    "@forge/cli": "^16.0.0"
+  },
+  "scripts": {
+    "build": "forge build",
+    "lint": "forge lint"
+  }
+}

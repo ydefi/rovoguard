@@ -1,0 +1,110 @@
+appid: "<YOUR_FORGE_APP_ID>"
+
+modules:
+  jira:issuePanel:
+    - key: rovoguard-panel
+      resource: "main"
+      resolver:
+        function: "resolver"
+      render: native
+      title: "RovoGuard Compliance Check"
+      icon: "resource:icon"
+
+  trigger:
+    - key: issue-created-trigger
+      function: "policy-check-fn"
+      events:
+        - "avi:jira:created:issue"
+        - "avi:jira:updated:issue"
+
+  rovo:agent:
+    - key: rovoguard-agent
+      name: "RovoGuard Compliance Agent"
+      description: "Checks Jira tickets against Confluence policies and flags compliance issues"
+      prompt: "src/agent-prompt.txt"
+      actions:
+        - read-jira-ticket
+        - read-confluence-policy
+        - query-teamwork-graph
+        - log-audit
+
+  action:
+    - key: "read-jira-ticket"
+      name: "Read Jira Ticket"
+      function: "readJiraAction"
+      actionVerb: "GET"
+      description: "Fetch a Jira issue by key and return its summary, description, fields, and linked Confluence pages"
+      inputs:
+        issueKey:
+          title: "Issue Key"
+          type: "string"
+          required: true
+          description: "Jira issue key (e.g., PROJ-123)"
+
+    - key: "read-confluence-policy"
+      name: "Read Confluence Policy Page"
+      function: "readConfluenceAction"
+      actionVerb: "GET"
+      description: "Fetch a Confluence page by ID and return its full content as text"
+      inputs:
+        pageId:
+          title: "Page ID"
+          type: "string"
+          required: true
+          description: "Confluence page ID (numeric)"
+
+    - key: "query-teamwork-graph"
+      name: "Query Teamwork Graph"
+      function: "queryTeamworkGraphAction"
+      actionVerb: "GET"
+      description: "Query the Teamwork Graph to find who owns a space, project, or policy, and their relationships"
+      inputs:
+        query:
+          title: "Graph Query"
+          type: "string"
+          required: true
+          description: "The Teamwork Graph query (e.g., 'policy owner for space ABC')"
+
+    - key: "log-audit"
+      name: "Log Audit Entry"
+      function: "logAuditAction"
+      actionVerb: "UPDATE"
+      description: "Store an audit log entry in Forge Hosted Storage for compliance tracking"
+      inputs:
+        entry:
+          title: "Audit Entry"
+          type: "string"
+          required: true
+          description: "JSON audit entry with ticket key, verdict, timestamp, and findings"
+
+functions:
+  resolver:
+    handler: "src/frontend/resolver.js:resolver"
+  policy-check-fn:
+    handler: "src/index.js:policyCheckFn"
+  readJiraAction:
+    handler: "src/actions.js:readJiraAction"
+  readConfluenceAction:
+    handler: "src/actions.js:readConfluenceAction"
+  queryTeamworkGraphAction:
+    handler: "src/actions.js:queryTeamworkGraphAction"
+  logAuditAction:
+    handler: "src/actions.js:logAuditAction"
+
+resources:
+  - key: "icon"
+    path: "static/icon.svg"
+
+app:
+  rovo:
+    tag: "rovoguard"
+    description: "AI compliance guardrail that checks Jira tickets against Confluence policies"
+    keywords: ["compliance", "policy-check", "guardrail", "jira-confluence", "audit"]
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:confluence-page:confluence
+    - read:graph:issue:jira
+    - read:graph:team:atlassian
