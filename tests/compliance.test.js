@@ -2,7 +2,7 @@
 // needed). Run with: npm run test:compliance
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runComplianceCheck } from "../src/compliance.js";
+import { runComplianceCheck, verdictFingerprint } from "../src/compliance.js";
 import { adfToText, extractPageIds } from "../src/adf.js";
 
 const policy = {
@@ -74,4 +74,39 @@ test("extractPageIds finds pageId in ADF", () => {
     ],
   };
   assert.deepEqual(extractPageIds(adf), ["123456"]);
+});
+
+test("verdictFingerprint is stable across finding order and timestamp changes", () => {
+  const v1 = {
+    verdict: "PARTIAL",
+    riskLevel: "MEDIUM",
+    recommendedAction: "review required",
+    findings: ["Policy A: x — missing", "Policy B: y — missing"],
+    timestamp: "2026-12-21T10:00:00.000Z",
+  };
+  const v2 = {
+    verdict: "PARTIAL",
+    riskLevel: "MEDIUM",
+    recommendedAction: "review required",
+    findings: ["Policy B: y — missing", "Policy A: x — missing"],
+    timestamp: "2026-12-21T11:00:00.000Z",
+  };
+  assert.equal(verdictFingerprint(v1), verdictFingerprint(v2));
+});
+
+test("verdictFingerprint changes when the verdict or findings change", () => {
+  const base = {
+    verdict: "PARTIAL",
+    riskLevel: "MEDIUM",
+    recommendedAction: "review required",
+    findings: ["Policy A: x — missing"],
+  };
+  assert.notEqual(
+    verdictFingerprint(base),
+    verdictFingerprint({ ...base, verdict: "COMPLIANT" })
+  );
+  assert.notEqual(
+    verdictFingerprint(base),
+    verdictFingerprint({ ...base, findings: ["Policy A: x — missing", "extra"] })
+  );
 });

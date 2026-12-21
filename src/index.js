@@ -3,7 +3,7 @@ import {
   readConfluenceAction,
   queryTeamworkGraphAction,
   logAuditAction,
-  postVerdictComment,
+  postVerdictCommentIfChanged,
 } from "./actions.js";
 import { runComplianceCheck } from "./compliance.js";
 
@@ -54,11 +54,16 @@ export async function policyCheckFn(event, context) {
   //    rovo:agent runtime using src/agent-prompt.txt for the AI version)
   const verdict = runComplianceCheck(issue, policies, orgContext);
 
-  // 5. Log audit entry + post verdict as a comment on the issue
+  // 5. Log audit entry + post verdict as a comment on the issue.
+  //    Comments are deduped by verdict fingerprint (storage-backed), so
+  //    repeated updates that yield the identical verdict don't spam the ticket.
   await logAuditAction({
     entry: JSON.stringify({ ticketKey: issueKey, ...verdict }),
   });
-  await postVerdictComment(issueKey, verdict);
+  const commentResult = await postVerdictCommentIfChanged(issueKey, verdict);
+  if (commentResult.skipped) {
+    console.log(`[RovoGuard] Verdict unchanged for ${issueKey}; comment skipped`);
+  }
 
-  return { ok: true, verdict: verdict.verdict };
+  return { ok: true, verdict: verdict.verdict, comment: commentResult };
 }

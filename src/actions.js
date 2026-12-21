@@ -3,6 +3,8 @@
 // requestConfluence only work inside the UI bundle).
 import { asApp, asUser } from "@forge/api";
 import { adfToText, extractPageIds } from "./adf.js";
+import { verdictFingerprint } from "./compliance.js";
+import { saveAuditEntry, getLastVerdictFingerprint, saveVerdictFingerprint } from "./storage.js";
 
 // Action: read Jira ticket
 export async function readJiraAction(input) {
@@ -102,12 +104,35 @@ export async function queryTeamworkGraphAction(input) {
   return JSON.stringify(orgContext);
 }
 
-// Action: log audit entry
+// Action: log audit entry.
+// Persists to Forge Hosted Storage (durable, queryable via the storage API)
+// and mirrors to the function log (`forge logs`) as a fallback trail.
 export async function logAuditAction(input) {
   const { entry } = input;
   const auditData = JSON.parse(entry);
+  if (!auditData.timestamp) auditData.timestamp = new Date().toISOString();
   console.log(`[RovoGuard] Audit: ${JSON.stringify(auditData)}`);
-  return JSON.stringify({ logged: true, key: auditData.ticketKey });
+  const persisted = await saveAuditEntry(auditData);
+  return JSON.stringify({
+    logged: true,
+    persisted,
+    key: auditData.ticketKey,
+    timestamp: auditData.timestamp,
+  });
+}
+
+// Post a verdict comment on the issue only if the verdict changed since the
+// last posted comment (dedup via a storage-backed fingerprint). Returns
+// { posted, skipped } so the caller can log why a comment was skipped.
+export async function postVerdictCommentIfChanged(issueKey, verdict) {
+  const fingerprint = verdictFingerprint(verdict);
+  const last = await getLastVerdictFingerprint(issueKey);
+  if (last === fingerprint) {
+    return { posted: false, skipped: true };
+  }
+  const posted = await postVerdictComment(issueKey, verdict);
+  if (posted) await saveVerdictFingerprint(issueKey, fingerprint);
+  return { posted, skipped: false };
 }
 
 // Post a verdict comment on the issue (ADF body as required by REST v3).

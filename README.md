@@ -10,7 +10,7 @@ When a Jira issue is created/updated with a linked Confluence policy page, RovoG
 2. Reads the linked Confluence policy page (Confluence REST)
 3. Queries Teamwork Graph for owner/org context (read-only)
 4. The Rovo agent compares ticket vs policy and returns a verdict + findings
-5. Logs a structured audit entry (Forge function logs, viewable with `forge logs`) and posts the verdict as a comment / issue panel
+5. Persists a structured audit entry to Forge Hosted Storage (mirrored to function logs, viewable with `forge logs`) and posts the verdict as a comment / issue panel (comments are deduped by verdict fingerprint)
 
 ## Target bonuses
 - **Best Agents (Rovo/Assignable agents)** — `rovo:agent` / `rovo:skill` / `rovo:action` modules.
@@ -21,7 +21,8 @@ When a Jira issue is created/updated with a linked Confluence policy page, RovoG
 - Forge (Atlassian serverless platform)
 - `rovo:agent` module with 4 actions: read Jira ticket, read Confluence policy, query Teamwork Graph, log audit
 - Native UI Kit Jira issue panel (verdict, risk, findings, policy owner, re-run)
-- Structured audit logging via Forge functions (`forge logs`)
+- Durable audit trail in Forge Hosted Storage (`@forge/storage` v2 `GlobalStorage`), mirrored to function logs (`forge logs`)
+- Verdict-fingerprint comment dedup (storage-backed): identical re-checks don't spam the ticket
 
 ## Prerequisites
 - Node.js 20+ (Forge CLI 16 requires Node 22.23+/24.22+/26.12+)
@@ -49,14 +50,15 @@ npm run test           # deterministic compliance engine + ADF helpers
 
 ## Project structure
 ```
-app.yml                  # manifest
+manifest.yml             # manifest (single source of truth)
 package.json
 forge.config.yaml
 src/
   index.js               # trigger handler (policyCheckFn)
-  actions.js             # 4 action handlers + comment poster
+  actions.js             # 4 action handlers + comment poster (dedup)
   adf.js                 # shared ADF text/pageId helpers
-  compliance.js          # deterministic compliance engine
+  compliance.js          # deterministic compliance engine + verdict fingerprint
+  storage.js             # Forge Hosted Storage (audit entries, dedup fingerprints)
   resolver.js            # issue-panel resolver (runs the real check)
   agent-prompt.txt       # agent prompt (mirrored inline in manifest.yml)
   frontend/
@@ -65,6 +67,7 @@ tests/
   compliance.test.js     # local unit tests (node --test)
 static/
   icon.svg
+  logo.svg
 README.md
 ```
 
@@ -76,9 +79,11 @@ README.md
   ungranted scopes return HTTP 200 with empty rows (API fails closed), so
   `orgContext.policyOwner` may be null — handled gracefully.
 - Confluence storage-format parsing strips HTML tags; complex macros degrade to plain text.
-- Audit entries are emitted as structured JSON in the Forge function logs
-  (`forge logs`); durable Forge Hosted Storage persistence is a planned
-  post-submission improvement (@forge/storage v2 requires manual API-client
-  wiring that is not yet function-friendly).
-- The `updated:issue` trigger re-checks on every issue edit and posts a new
-  comment each time (no verdict dedup until storage-based history exists).
+- Audit entries are persisted to Forge Hosted Storage (keys `audit:<ticket>:<timestamp>`)
+  and mirrored as structured JSON in the Forge function logs (`forge logs`).
+  Storage failures fail open: the trigger still completes and the log mirror
+  remains. A query UI for the audit history is a post-submission idea.
+- The `updated:issue` trigger re-checks on every issue edit; comments are
+  deduped by verdict fingerprint (verdict + risk + recommended action + sorted
+  findings), so an unchanged verdict does not post a duplicate comment. Audit
+  entries are still recorded on every check.

@@ -35,6 +35,22 @@ function truncate(text, max) {
   return text.length > max ? `${text.slice(0, max - 3)}...` : text;
 }
 
+/**
+ * Stable fingerprint of a verdict (verdict + risk + recommended action +
+ * sorted findings). Used to dedup repeated comments: an issue *update* that
+ * produces the identical verdict should not post a duplicate comment.
+ * Pure/deterministic so it is unit-testable without the Forge runtime.
+ */
+export function verdictFingerprint(verdict) {
+  const findings = [...(verdict?.findings || [])].sort();
+  return [
+    verdict?.verdict || "",
+    verdict?.riskLevel || "",
+    verdict?.recommendedAction || "",
+    findings.join("|"),
+  ].join("::");
+}
+
 // Extract enforceable requirements (lines with MUST/SHOULD/REQUIRED/SHALL).
 function extractRequirements(policyContent) {
   if (!policyContent) return [];
