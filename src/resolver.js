@@ -1,27 +1,6 @@
-import { api } from "@forge/api";
-import { runComplianceCheck } from "../compliance.js";
-
-// Flatten Atlassian Document Format (ADF) to plain text.
-function adfToText(node) {
-  if (!node) return "";
-  if (typeof node === "string") return node;
-  if (Array.isArray(node)) return node.map(adfToText).join(" ");
-  if (node.type === "text") return node.text || "";
-  if (node.type === "hardBreak") return "\n";
-  return (node.content || []).map(adfToText).join(" ");
-}
-
-// Best-effort extraction of linked Confluence page IDs from an ADF description.
-function extractPageIds(descriptionAdf) {
-  const s = JSON.stringify(descriptionAdf || "");
-  const ids = new Set();
-  let m;
-  const reMacro = /"confluence"\s*:\s*"([a-f0-9]+)"/g;
-  while ((m = reMacro.exec(s))) ids.add(m[1]);
-  const rePageId = /"pageId"\s*:\s*"(\d+)"/g;
-  while ((m = rePageId.exec(s))) ids.add(m[1]);
-  return [...ids];
-}
+import { asApp } from "@forge/api";
+import { runComplianceCheck } from "./compliance.js";
+import { adfToText, extractPageIds } from "./adf.js";
 
 // Resolver for the Jira issue panel: runs the compliance check and returns
 // the verdict/render payload for the UI.
@@ -30,7 +9,7 @@ export async function resolver(req, context) {
     const issueId = context?.extension?.issue?.id;
     if (!issueId) return { error: "No issue context available." };
 
-    const issueRes = await api.asApp().requestJira(
+    const issueRes = await asApp().requestJira(
       `/rest/api/3/issue/${issueId}?fields=summary,description,status,priority,labels`
     );
     if (!issueRes.ok) throw new Error(`Jira request failed: ${issueRes.status}`);
@@ -59,7 +38,7 @@ export async function resolver(req, context) {
 
     const policies = [];
     for (const pageId of pageIds) {
-      const pageRes = await api.asApp().requestConfluence(
+      const pageRes = await asApp().requestConfluence(
         `/rest/api/3/page/${pageId}?expand=body.storage`
       );
       if (!pageRes.ok) continue;

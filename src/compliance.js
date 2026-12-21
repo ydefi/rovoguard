@@ -7,7 +7,7 @@
 
 const STOPWORDS = new Set([
   "the", "and", "for", "with", "that", "this", "from", "your", "are", "was",
-  "were", "will", "shall", "must", "should", "require", "requires", "require",
+  "were", "will", "shall", "must", "should", "require", "requires",
   "requirement", "requirements", "policy", "page", "ticket", "issue", "using",
   "into", "onto", "when", "then", "than", "they", "them", "their", "its", "be",
   "been", "being", "has", "have", "had", "do", "does", "did", "not", "no",

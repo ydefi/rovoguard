@@ -1,26 +1,41 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import ForgeReconciler, {
   Text,
   Heading,
   Spinner,
   Badge,
+  Button,
   Card,
   Stack,
   useProductContext,
 } from "@forge/react";
-import { requestJira } from "@forge/bridge";
+import { invoke } from "@forge/bridge";
 
-const ComplianceStatus = ({ verdict }) => {
-  const appearance =
-    verdict === "COMPLIANT"
-      ? "success"
-      : verdict === "PARTIAL" || verdict === "NO_POLICY"
-      ? "warning"
-      : verdict === "NON_COMPLIANT"
-      ? "danger"
-      : "default";
-  return <Badge appearance={appearance}>{verdict || "UNKNOWN"}</Badge>;
+const VERDICT_APPEARANCE = {
+  COMPLIANT: "success",
+  PARTIAL: "warning",
+  NO_POLICY: "warning",
+  NON_COMPLIANT: "danger",
 };
+
+const RISK_APPEARANCE = {
+  LOW: "success",
+  MEDIUM: "warning",
+  HIGH: "danger",
+};
+
+const ComplianceStatus = ({ verdict }) => (
+  <Badge appearance={VERDICT_APPEARANCE[verdict] || "default"}>
+    {verdict || "UNKNOWN"}
+  </Badge>
+);
+
+const RiskBadge = ({ riskLevel }) =>
+  riskLevel ? (
+    <Badge appearance={RISK_APPEARANCE[riskLevel] || "default"}>
+      Risk: {riskLevel}
+    </Badge>
+  ) : null;
 
 const App = () => {
   const context = useProductContext();
@@ -28,58 +43,70 @@ const App = () => {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    const checkCompliance = async () => {
-      try {
-        const issueId = context?.extension?.issue?.id;
-        if (!issueId) {
-          setError("No issue context available.");
-          setLoading(false);
-          return;
-        }
-        // In the full build this calls a resolver that runs the Rovo agent.
-        // For demo, fetch the issue and show a placeholder report.
-        const res = await requestJira(`/rest/api/3/issue/${issueId}`, {
-          headers: { Accept: "application/json" },
-        });
-        if (!res.ok) throw new Error(`Jira request failed: ${res.status}`);
-        const data = await res.json();
-        setResult({
-          verdict: "PARTIAL",
-          findings: [
-            "Policy SEC-001: Missing data classification field",
-            "Policy DEV-003: Acceptance criteria incomplete",
-          ],
-        });
-        setLoading(false);
-      } catch (err) {
-        setError(err.message);
-        setLoading(false);
+  const runCheck = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      if (!context?.extension?.issue?.id) {
+        setError("No issue context available.");
+        return;
       }
-    };
-
-    if (context) checkCompliance();
+      // Runs the real check via the panel resolver (same logic as the trigger).
+      const res = await invoke("resolver");
+      if (res?.error) throw new Error(res.error);
+      setResult(res);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   }, [context]);
+
+  useEffect(() => {
+    if (context) runCheck();
+  }, [context, runCheck]);
 
   if (loading) return <Spinner label="Checking compliance..." />;
   if (error) return <Text color="error">{error}</Text>;
+  if (!result) return null;
+
+  // Use the resolver's server timestamp, not the client clock.
+  const checkedAt = result.timestamp
+    ? new Date(result.timestamp).toLocaleString()
+    : null;
 
   return (
     <Card>
       <Stack direction="vertical" spacing="dense">
         <Heading level="h3">RovoGuard Compliance Report</Heading>
-        <ComplianceStatus verdict={result?.verdict} />
+        <Stack direction="horizontal" spacing="dense">
+          <ComplianceStatus verdict={result.verdict} />
+          <RiskBadge riskLevel={result.riskLevel} />
+        </Stack>
         <Text spacing="tight">
           <strong>Findings:</strong>
         </Text>
-        {result?.findings?.map((f, i) => (
+        {(result.findings || []).map((f, i) => (
           <Text key={i} spacing="tight" color="default">
             • {f}
           </Text>
         ))}
-        <Text spacing="tight" fontSize="smaller" color="subtle">
-          Last checked: {new Date().toLocaleString()}
-        </Text>
+        {result.policyOwner && (
+          <Text spacing="tight">
+            Policy owner (Teamwork Graph): <strong>{result.policyOwner}</strong>
+          </Text>
+        )}
+        {result.recommendedAction && result.recommendedAction !== "none" && (
+          <Text spacing="tight">
+            Recommended action: <strong>{result.recommendedAction}</strong>
+          </Text>
+        )}
+        {checkedAt && (
+          <Text spacing="tight" fontSize="smaller" color="subtle">
+            Last checked: {checkedAt}
+          </Text>
+        )}
+        <Button text="Re-run check" onClick={runCheck} isDisabled={loading} />
       </Stack>
     </Card>
   );

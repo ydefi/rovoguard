@@ -1,15 +1,17 @@
-import { storage } from "@forge/storage";
 import {
   readJiraAction,
   readConfluenceAction,
   queryTeamworkGraphAction,
   logAuditAction,
+  postVerdictComment,
 } from "./actions.js";
 import { runComplianceCheck } from "./compliance.js";
 
 // Trigger handler — auto-checks on issue create/update.
 export async function policyCheckFn(event, context) {
-  const issueKey = event?.issue?.key;
+  // Jira trigger payloads nest the issue differently per event shape;
+  // accept both { issue: { key } } and a flat { key } payload.
+  const issueKey = event?.issue?.key || event?.key;
   if (!issueKey) {
     console.log("[RovoGuard] No issue key in event; skipping");
     return { ok: false, reason: "no-issue-key" };
@@ -38,25 +40,25 @@ export async function policyCheckFn(event, context) {
     return { ok: true, verdict: "NO_POLICY" };
   }
 
-  // 3. Read each policy page and collect org context (read-only)
+  // 3. Read each policy page and collect org context (read-only).
+  //    queryTeamworkGraphAction takes the first policy page's ID.
   const policies = [];
   for (const pageId of pageIds) {
     policies.push(JSON.parse(await readConfluenceAction({ pageId })));
   }
   const orgContext = JSON.parse(
-    await queryTeamworkGraphAction({
-      query: `policy owner and responsible teams for space of ${issueKey}`,
-    })
+    await queryTeamworkGraphAction({ pageId: pageIds[0] })
   );
 
   // 4. Compare ticket vs policy (deterministic baseline; swap for the
   //    rovo:agent runtime using src/agent-prompt.txt for the AI version)
   const verdict = runComplianceCheck(issue, policies, orgContext);
 
-  // 5. Log audit entry
+  // 5. Log audit entry + post verdict as a comment on the issue
   await logAuditAction({
     entry: JSON.stringify({ ticketKey: issueKey, ...verdict }),
   });
+  await postVerdictComment(issueKey, verdict);
 
   return { ok: true, verdict: verdict.verdict };
 }

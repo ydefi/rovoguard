@@ -1,0 +1,140 @@
+app:
+  id: ari:cloud:ecosystem::app/e6324885-02b9-47ca-8adc-70a27445aaef
+  runtime:
+    name: nodejs26.x
+    memoryMB: 256
+    architecture: arm64
+modules:
+  jira:issuePanel:
+    - key: rovoguard-panel
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: RovoGuard Compliance Check
+      # Custom resource icons (resource:<key>) fail server-side validation
+      # (HOSTED_RESOURCES_INVALID) for jira:issuePanel in CLI 16.2.0 — standalone
+      # resources get type 'default' and are not shipped as hosted resources.
+      # Keep this literal icon value (proven to deploy) until Atlassian documents
+      # a working custom-icon pattern for panels.
+      icon: atlassian-guard
+  trigger:
+    - key: issue-created-trigger
+      function: policy-check-fn
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+  rovo:agent:
+    - key: rovoguard-agent
+      name: RovoGuard Compliance Agent
+      description: Checks Jira tickets against Confluence policies and flags compliance issues
+      # The CLI sends this string verbatim to the Rovo runtime (there is no
+      # file-path resolution for prompts); keep in sync with src/agent-prompt.txt.
+      prompt: |
+        You are RovoGuard, an automated compliance checker for Atlassian work items.
+        Your role: compare Jira ticket content against Confluence policy pages and
+        produce a structured verdict.
+
+        INPUT you receive:
+        - ticket: { key, summary, description, status, priority, labels, customFields }
+        - policy: { pageId, title, content }
+        - orgContext: { policyOwner, responsibleTeam, projectLeads }
+
+        PROCESS:
+        1. Read the policy content and identify enforceable requirements (numbered sections,
+           MUST/SHOULD/REQUIRED language, checklists).
+        2. Compare each requirement against the ticket's description and acceptance criteria.
+        3. Check org context: is the assignee the right person for this ticket type?
+        4. Check labels: do they match policy requirements?
+
+        OUTPUT format — JSON only:
+        {
+          "verdict": "COMPLIANT | PARTIAL | NON_COMPLIANT",
+          "findings": [
+            "Policy [SECTION]: [requirement] — [ticket is missing / conflicting / compliant]",
+            ...
+          ],
+          "riskLevel": "LOW | MEDIUM | HIGH",
+          "recommendedAction": "none | review required | blocks creation"
+        }
+
+        RULES:
+        - Never expose raw PII, passwords, or tokens.
+        - Cite specific policy sections by number/name.
+        - If no Confluence page is linked, return: { "verdict": "NO_POLICY", "findings": ["No Confluence page linked to this ticket. Link a policy page for compliance checking."] }
+        - Be concise. One finding per line.
+      actions:
+        - read-jira-ticket
+        - read-confluence-policy
+        - query-teamwork-graph
+        - log-audit
+  action:
+    - key: read-jira-ticket
+      name: Read Jira Ticket
+      function: readJiraAction
+      actionVerb: GET
+      description: Fetch a Jira issue by key and return its summary, description, fields, and linked Confluence pages
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key (e.g., PROJ-123)
+    - key: read-confluence-policy
+      name: Read Confluence Policy Page
+      function: readConfluenceAction
+      actionVerb: GET
+      description: Fetch a Confluence page by ID and return its full content as text
+      inputs:
+        pageId:
+          title: Page ID
+          type: string
+          required: true
+          description: Confluence page ID (numeric)
+    - key: query-teamwork-graph
+      name: Query Teamwork Graph
+      function: twgQuery
+      actionVerb: GET
+      description: Look up who owns a Confluence policy page using the Teamwork Graph confluencePageOwners query
+      inputs:
+        pageId:
+          title: Page ID
+          type: string
+          required: true
+          description: Confluence page ID (numeric) whose owners to look up via Teamwork Graph
+    - key: log-audit
+      name: Log Audit Entry
+      function: logAuditAction
+      actionVerb: UPDATE
+      description: Store an audit log entry in Forge Hosted Storage for compliance tracking
+      inputs:
+        entry:
+          title: Audit Entry
+          type: string
+          required: true
+          description: JSON audit entry with ticket key, verdict, timestamp, and findings
+  function:
+    - key: policy-check-fn
+      handler: index.policyCheckFn
+    - key: readJiraAction
+      handler: actions.readJiraAction
+    - key: readConfluenceAction
+      handler: actions.readConfluenceAction
+    - key: twgQuery
+      handler: actions.queryTeamworkGraphAction
+    - key: logAuditAction
+      handler: actions.logAuditAction
+    - key: resolver
+      handler: resolver.resolver
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:page:confluence
+    - read:graph:issue:jira
+    - read:graph:page:confluence
+    - read:graph:user:atlassian
+    - storage:app
+resources:
+  - key: main
+    path: src/frontend/index.jsx

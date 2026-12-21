@@ -1,4 +1,5 @@
 # Optional Forge CLI configuration.
 # The app id is declared in app.yml under `appid:` (also exported as FORGE_APP_ID).
+
 app:
-  id: "<YOUR_FORGE_APP_ID>"
+  id: "e6324885-02b9-47ca-8adc-70a27445aaef"
