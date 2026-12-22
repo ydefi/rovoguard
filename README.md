@@ -34,10 +34,22 @@ When a Jira issue is created/updated with a linked Confluence policy page, RovoG
 export PATH="$HOME/.nvm/versions/node/v26.15.1/bin:$PATH"
 forge login                # opens browser OAuth, or use --read-token --non-interactive
 npm install
-forge deploy               # deploy functions/UI to Forge
+forge deploy               # deploy functions/UI to Forge (development)
 forge install --upgrade --site one-atlas-x5z8w.atlassian.net --product Jira --environment development
 forge install --upgrade --site one-atlas-x5z8w.atlassian.net --product Confluence --environment development
 ```
+
+Production (the version judges install from the sharing link):
+```bash
+forge deploy --environment production
+forge install --upgrade --site <your-site>.atlassian.net --product Jira --environment production
+forge install --upgrade --site <your-site>.atlassian.net --product Confluence --environment production
+```
+Note: outside a TTY (CI/scripts), add `--non-interactive` to `forge install`,
+otherwise the confirmation prompt fails with "Prompts can not be meaningfully
+rendered in non-TTY environments". If `forge deploy` packaging times out
+(intermittent), use the reliable path: `forge build` → copy the build tag →
+`forge deploy --tag <tag> --environment <env> --non-interactive`.
 
 Deployed site: `one-atlas-x5z8w.atlassian.net` (active, expires 2027-03-21).
 The `--site` value is your Atlassian Cloud site URL. Get it from `forge site provision`, the Atlassian Admin panel, or your browser's Jira/Confluence URL.
