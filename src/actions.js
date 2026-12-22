@@ -1,16 +1,19 @@
 // Backend action handlers for the rovo:agent modules and the trigger.
 // NOTE: backend functions must use @forge/api (@forge/bridge's requestJira /
 // requestConfluence only work inside the UI bundle).
-import { asApp, asUser } from "@forge/api";
+import { asApp, asUser, route } from "@forge/api";
 import { adfToText, extractPageIds } from "./adf.js";
 import { verdictFingerprint } from "./compliance.js";
 import { saveAuditEntry, getLastVerdictFingerprint, saveVerdictFingerprint } from "./storage.js";
 
-// Action: read Jira ticket
+// Action: read Jira ticket.
+// NOTE: @forge/api v8 requires Route objects (the `route` tag) for
+// requestJira/requestConfluence — plain strings throw a 500 ("You must
+// create your route using the route export from @forge/api").
 export async function readJiraAction(input) {
   const { issueKey } = input;
   const res = await asApp().requestJira(
-    `/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=summary,description,status,priority,assignee,labels`,
+    route`/rest/api/3/issue/${issueKey}?fields=summary,description,status,priority,assignee,labels`,
     { headers: { Accept: "application/json" } }
   );
   if (!res.ok) throw new Error(`Jira request failed: ${res.status}`);
@@ -36,7 +39,7 @@ export async function readJiraAction(input) {
 export async function readConfluenceAction(input) {
   const { pageId } = input;
   const res = await asApp().requestConfluence(
-    `/rest/api/3/page/${encodeURIComponent(pageId)}?expand=body.storage`,
+    route`/rest/api/3/page/${pageId}?expand=body.storage`,
     { headers: { Accept: "application/json" } }
   );
   if (!res.ok) throw new Error(`Confluence request failed: ${res.status}`);
@@ -111,8 +114,9 @@ export async function logAuditAction(input) {
   const { entry } = input;
   const auditData = JSON.parse(entry);
   if (!auditData.timestamp) auditData.timestamp = new Date().toISOString();
-  console.log(`[RovoGuard] Audit: ${JSON.stringify(auditData)}`);
   const persisted = await saveAuditEntry(auditData);
+  const auditLog = { ...auditData, persisted };
+  console.log(`[RovoGuard] Audit: ${JSON.stringify(auditLog)}`);
   return JSON.stringify({
     logged: true,
     persisted,
@@ -155,7 +159,7 @@ export async function postVerdictComment(issueKey, verdict) {
     },
   };
   const res = await asApp().requestJira(
-    `/rest/api/3/issue/${encodeURIComponent(issueKey)}/comment`,
+    route`/rest/api/3/issue/${issueKey}/comment`,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
   );
   if (!res.ok) console.log(`[RovoGuard] Comment post failed: ${res.status}`);

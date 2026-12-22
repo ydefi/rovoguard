@@ -1,4 +1,4 @@
-import { asApp } from "@forge/api";
+import { asApp, route } from "@forge/api";
 import { runComplianceCheck } from "./compliance.js";
 import { adfToText, extractPageIds } from "./adf.js";
 
@@ -9,8 +9,10 @@ export async function resolver(req, context) {
     const issueId = context?.extension?.issue?.id;
     if (!issueId) return { error: "No issue context available." };
 
+    // `route` tag required by @forge/api v8 for product requests (plain
+    // strings throw "You must create your route using the 'route' export").
     const issueRes = await asApp().requestJira(
-      `/rest/api/3/issue/${issueId}?fields=summary,description,status,priority,labels`
+      route`/rest/api/3/issue/${issueId}?fields=summary,description,status,priority,labels`
     );
     if (!issueRes.ok) throw new Error(`Jira request failed: ${issueRes.status}`);
     const issueData = await issueRes.json();
@@ -39,7 +41,7 @@ export async function resolver(req, context) {
     const policies = [];
     for (const pageId of pageIds) {
       const pageRes = await asApp().requestConfluence(
-        `/rest/api/3/page/${pageId}?expand=body.storage`
+        route`/rest/api/3/page/${pageId}?expand=body.storage`
       );
       if (!pageRes.ok) continue;
       const pageData = await pageRes.json();
